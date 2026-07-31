@@ -895,35 +895,39 @@ graph TB
 ```mermaid
 sequenceDiagram
     autonumber
-    participant B as Browser (SPA)
-    participant BFF as BFF (Spring Boot)
+    participant B as Browser SPA
+    participant BFF as BFF Spring Boot
     participant IDP as Keycloak
     participant GW as API Gateway
     participant SVC as Order Service
 
-    B->>BFF: GET /bff/login
-    BFF->>BFF: Tạo state, nonce, code_verifier<br/>Lưu vào server-side session
-    BFF-->>B: 302 -> IDP /authorize?<br/>client_id&redirect_uri&scope=openid<br/>&state&nonce&code_challenge=S256(verifier)
-    B->>IDP: GET /authorize
-    IDP-->>B: Trang login (+ MFA nếu cần)
-    B->>IDP: POST credentials + OTP
-    IDP-->>B: 302 -> BFF /callback?code=xxx&state=yyy
-    B->>BFF: GET /callback?code&state
-    BFF->>BFF: Kiểm tra state khớp session (chống CSRF)
-    BFF->>IDP: POST /token<br/>grant_type=authorization_code<br/>code, code_verifier, client_secret
-    IDP-->>BFF: id_token, access_token, refresh_token
-    BFF->>BFF: Verify id_token (sig, iss, aud, nonce, exp)<br/>Lưu AT/RT vào Redis session<br/>KHÔNG trả token cho browser
-    BFF-->>B: Set-Cookie: SESSION=<opaque>;<br/>HttpOnly; Secure; SameSite=Lax; Path=/
-    Note over B,BFF: Từ đây browser chỉ dùng cookie
+    B->>BFF: "GET /bff/login"
+    BFF->>BFF: "Create state, nonce, code_verifier<br>Save to server-side session"
+    BFF-->>B: "302 Redirect to IDP authorize<br>client_id, redirect_uri, scope, state, nonce, code_challenge"
 
-    B->>BFF: GET /bff/api/orders (cookie + X-CSRF-Token)
-    BFF->>BFF: Validate CSRF token<br/>Lấy access_token từ session
-    BFF->>GW: GET /api/orders + Bearer <access_token>
-    GW->>GW: Verify/introspect -> internal JWT
-    GW->>SVC: GET /orders + internal JWT + mTLS
-    SVC-->>GW: 200 orders
-    GW-->>BFF: 200
-    BFF-->>B: 200 (JSON, không có token)
+    B->>IDP: "GET /authorize"
+    IDP-->>B: "Login page and MFA if needed"
+    B->>IDP: "POST credentials and OTP"
+    IDP-->>B: "302 Redirect to BFF callback with code and state"
+
+    B->>BFF: "GET /callback with code and state"
+    BFF->>BFF: "Validate state against session"
+    BFF->>IDP: "POST /token<br>authorization_code, code_verifier, client_secret"
+    IDP-->>BFF: "id_token, access_token, refresh_token"
+
+    BFF->>BFF: "Verify id_token<br>signature, issuer, audience, nonce, expiry<br>Store AT and RT in Redis session<br>Do not return tokens to browser"
+    BFF-->>B: "Set-Cookie SESSION opaque<br>HttpOnly, Secure, SameSite Lax, Path /"
+
+    Note over B,BFF: "From now browser only uses cookie"
+
+    B->>BFF: "GET /bff/api/orders with cookie and X-CSRF-Token"
+    BFF->>BFF: "Validate CSRF token<br>Get access_token from session"
+    BFF->>GW: "GET /api/orders with Bearer access_token"
+    GW->>GW: "Verify or introspect token<br>Create internal JWT"
+    GW->>SVC: "GET /orders with internal JWT and mTLS"
+    SVC-->>GW: "200 orders"
+    GW-->>BFF: "200 OK"
+    BFF-->>B: "200 JSON without token"
 ```
 
 ### Từng bước chi tiết + lý do bảo mật
